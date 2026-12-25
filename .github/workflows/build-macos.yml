@@ -1,0 +1,57 @@
+
+name: Build macOS App
+
+on:
+  push:
+    branches:
+      - build_macOS
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode version
+        run: xcodebuild -version
+
+      - name: Build macOS Universal App
+        run: |
+          xcodebuild \
+            -project WorldInstrumentsExplorer.xcodeproj \
+            -scheme WorldInstrumentsExplorer \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            MACOSX_DEPLOYMENT_TARGET=14.0 \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Sign and package app
+        run: |
+          APP="build/Build/Products/Release/WorldInstrumentsExplorer.app"
+
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+
+          lipo -archs "$APP/Contents/MacOS/WorldInstrumentsExplorer"
+
+          plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist"
+
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$APP" WorldInstrumentsExplorer.app.zip
+
+      - name: Upload macOS application
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorldInstrumentsExplorer-macOS
+          path: WorldInstrumentsExplorer.app.zip
+          retention-days: 14
