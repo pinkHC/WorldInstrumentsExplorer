@@ -16,10 +16,49 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check Xcode version
         run: xcodebuild -version
+
+      - name: Generate macOS app icons
+        run: |
+          ICON_DIR="WorldInstrumentsExplorer/Assets.xcassets/AppIcon.appiconset"
+
+          for size in 16 32 128 256 512; do
+            for scale in 1 2; do
+              pixels=$((size * scale))
+              sips -s format png \
+                -z "$pixels" "$pixels" \
+                "$ICON_DIR/Icon 1024.jpg" \
+                --out "$ICON_DIR/mac-${size}@${scale}x.png"
+            done
+          done
+
+          python3 - "$ICON_DIR" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1]) / "Contents.json"
+          data = json.loads(path.read_text())
+
+          data["images"] = [
+              img for img in data["images"]
+              if img.get("idiom") != "mac"
+          ]
+
+          for size in (16, 32, 128, 256, 512):
+              for scale in (1, 2):
+                  data["images"].append({
+                      "filename": f"mac-{size}@{scale}x.png",
+                      "idiom": "mac",
+                      "size": f"{size}x{size}",
+                      "scale": f"{scale}x"
+                  })
+
+          path.write_text(json.dumps(data, indent=2))
+          PY
 
       - name: Build macOS Universal App
         run: |
@@ -39,6 +78,8 @@ jobs:
         run: |
           APP="build/Build/Products/Release/WorldInstrumentsExplorer.app"
 
+          find "$APP/Contents/Resources" -name "*.icns" -print
+
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
 
@@ -50,7 +91,7 @@ jobs:
             "$APP" WorldInstrumentsExplorer.app.zip
 
       - name: Upload macOS application
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: WorldInstrumentsExplorer-macOS
           path: WorldInstrumentsExplorer.app.zip
