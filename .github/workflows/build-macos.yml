@@ -4,8 +4,9 @@ name: Build macOS App
 on:
   push:
     branches:
-      - build_macOS
-
+      - main
+  workflow_dispatch:
+  
 permissions:
   contents: read
 
